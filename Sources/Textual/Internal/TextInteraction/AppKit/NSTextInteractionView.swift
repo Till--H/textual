@@ -56,6 +56,9 @@
       window?.makeFirstResponder(self)
       let location = convert(event.locationInWindow, from: nil)
 
+      // Report the selection once, on mouse up
+      model.isTrackingSelection = true
+
       switch event.clickCount {
       case 1:
         if let url = model.url(for: location) {
@@ -96,6 +99,7 @@
 
     override func mouseUp(with event: NSEvent) {
       dragStart = nil
+      model.isTrackingSelection = false
     }
 
     override func rightMouseDown(with event: NSEvent) {

@@ -158,6 +158,18 @@ StructuredText(
 Scrollable regions like code blocks handle their own selection contexts. When you select text in a scrollable area,
 any document-level selection clears automatically, and vice versa.
 
+To act on what the user selected, for example to show your own actions next to it, use the
+`textual.onSelectionChange(coordinateSpace:perform:)` modifier. Textual calls it once the user finishes selecting
+(not while dragging) with the selected text and its bounds, and with `nil` when the selection is cleared:
+
+```swift
+StructuredText(markdown: message)
+  .textual.textSelection(.enabled)
+  .textual.onSelectionChange(coordinateSpace: .named("chat")) { selection in
+    self.selection = selection  // TextualSelection(text:bounds:) or nil
+  }
+```
+
 ### Styling
 
 Textual provides a flexible styling system that lets you customize every aspect of structured text rendering. At the

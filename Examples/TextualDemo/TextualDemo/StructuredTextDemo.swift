@@ -3,6 +3,7 @@ import Textual
 
 struct StructuredTextDemo: View {
   @State private var wrapCode = false
+  @State private var selection: TextualSelection?
 
   private let content = """
     # Debugging the Navigation Stack :doge:
@@ -102,6 +103,21 @@ struct StructuredTextDemo: View {
       )
       .textual.textSelection(.enabled)
       .textual.overflowMode(self.wrapCode ? .wrap : .scroll)
+      .textual.onSelectionChange(coordinateSpace: .named("content")) { selection in
+        self.selection = selection
+      }
+      .overlay(alignment: .topLeading) {
+        if let bounds = selection?.bounds {
+          Rectangle()
+            .stroke(.tint, lineWidth: 1)
+            .frame(width: bounds.width, height: bounds.height)
+            .offset(x: bounds.minX, y: bounds.minY)
+            .allowsHitTesting(false)
+        }
+      }
+      .coordinateSpace(.named("content"))
+      LabeledContent("Selection", value: selection?.text ?? "None")
+        .lineLimit(2)
     }
     .formStyle(.grouped)
   }

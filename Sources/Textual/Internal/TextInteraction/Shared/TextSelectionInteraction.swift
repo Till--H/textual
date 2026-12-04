@@ -10,18 +10,26 @@ import SwiftUI
 // (`PlatformTextSelectionInteraction`), which presents the appropriate selection UI for macOS
 // or iOS. This separation keeps model management in shared code while platform interactions
 // remain independent.
+//
+// When the environment has a `textSelectionChange` handler, the modifier forwards the model's
+// selection reports to it, moving the bounds from the view's own coordinates into the coordinate
+// space the handler asked for.
 
 struct TextSelectionInteraction: ViewModifier {
   #if TEXTUAL_ENABLE_TEXT_SELECTION
     @Environment(\.textSelection) private var textSelection
     @Environment(TextSelectionCoordinator.self) private var coordinator: TextSelectionCoordinator?
 
+    @Environment(\.textSelectionChange) private var selectionChange
+
     @State private var model = TextSelectionModel()
+    @State private var selectionReporter = SelectionReporter()
   #endif
 
   func body(content: Content) -> some View {
     #if TEXTUAL_ENABLE_TEXT_SELECTION
       if textSelection.allowsSelection {
+        let _ = updateSelectionReporting()
         content
           .overlayTextLayoutCollection { layoutCollection in
             Color.clear
@@ -31,6 +39,13 @@ struct TextSelectionInteraction: ViewModifier {
               }
           }
           .modifier(PlatformTextSelectionInteraction(model: model))
+          .onGeometryChange(for: CGPoint.self) {
+            [coordinateSpace = selectionChange?.coordinateSpace] geometry in
+            // Only track the origin when someone listens for selection changes
+            coordinateSpace.map { geometry.frame(in: $0).origin } ?? .zero
+          } action: { origin in
+            selectionReporter.origin = origin
+          }
       } else {
         content
       }
@@ -38,7 +53,32 @@ struct TextSelectionInteraction: ViewModifier {
       content
     #endif
   }
+
+  #if TEXTUAL_ENABLE_TEXT_SELECTION
+    private func updateSelectionReporting() {
+      // The reporter is a plain reference type, so updating it doesn't invalidate the view.
+      // It always holds the latest handler, which may capture new state on every update.
+      selectionReporter.handler = selectionChange
+      model.onSelectionChange = selectionChange == nil ? nil : selectionReporter.report
+    }
+  #endif
 }
+
+#if TEXTUAL_ENABLE_TEXT_SELECTION
+  private final class SelectionReporter {
+    var handler: TextSelectionChangeHandler?
+    /// The view's origin in the handler's coordinate space.
+    var origin: CGPoint = .zero
+
+    func report(_ selection: TextualSelection?) {
+      handler?.action(
+        selection.map {
+          TextualSelection(text: $0.text, bounds: $0.bounds.offsetBy(dx: origin.x, dy: origin.y))
+        }
+      )
+    }
+  }
+#endif
 
 #if TEXTUAL_ENABLE_TEXT_SELECTION
   extension EnvironmentValues {

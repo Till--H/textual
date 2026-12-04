@@ -154,10 +154,13 @@
     func interactionWillBegin(_ interaction: UITextInteraction) {
       logger.debug("interactionWillBegin")
       _ = self.becomeFirstResponder()
+      // Report the selection once, when the gesture ends
+      model.isTrackingSelection = true
     }
 
     func interactionDidEnd(_ interaction: UITextInteraction) {
       logger.debug("interactionDidEnd")
+      model.isTrackingSelection = false
     }
   }
 

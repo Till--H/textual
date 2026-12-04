@@ -10,6 +10,10 @@
   // rebuilt at any time as SwiftUI resolves new `Text.Layout` values. When the layout collection
   // changes, the model attempts to reconcile the current selection into the new layout so the
   // selection stays stable across updates.
+  //
+  // The model also reports finished selection changes through `onSelectionChange`. Platform views
+  // set `isTrackingSelection` while a gesture is in progress, so a drag reports once, when it ends.
+  // Reconciling the selection into a new layout is not a change and is not reported.
 
   @Observable
   final class TextSelectionModel {
@@ -22,8 +26,31 @@
           coordinator?.modelDidSelectText(self)
         }
         selectionDidChange?()
+        if !isTrackingSelection && !isReconcilingSelection {
+          reportSelectionChange()
+        }
       }
     }
+
+    /// Called with the selection, or `nil`, when a selection change is complete.
+    @ObservationIgnored
+    var onSelectionChange: ((TextualSelection?) -> Void)?
+
+    /// Whether a selection gesture is in progress. Changes are reported when it ends.
+    @ObservationIgnored
+    var isTrackingSelection = false {
+      didSet {
+        if oldValue && !isTrackingSelection {
+          reportSelectionChange()
+        }
+      }
+    }
+
+    @ObservationIgnored
+    private var reportedRange: TextRange?
+
+    @ObservationIgnored
+    private var isReconcilingSelection = false
 
     @ObservationIgnored
     var selectionWillChange: (() -> Void)?
@@ -61,10 +88,22 @@
       }
 
       // Try to reconcile the selected text range
+      isReconcilingSelection = true
       self.selectedRange = layoutCollection.reconcileRange(
         selectedRange,
         from: oldLayoutCollection
       )
+      isReconcilingSelection = false
+
+      if self.selectedRange == nil {
+        // The selected text is gone
+        if !isTrackingSelection {
+          reportSelectionChange()
+        }
+      } else if reportedRange == selectedRange {
+        // Same selection in the new layout: keep it reported without reporting it again
+        reportedRange = self.selectedRange
+      }
     }
 
     func setCoordinator(_ coordinator: TextSelectionCoordinator?) {
@@ -82,6 +121,20 @@
 
     func layoutIndex(of layout: Text.Layout) -> Int? {
       layoutCollection.index(of: layout)
+    }
+
+    private func reportSelectionChange() {
+      guard let onSelectionChange else {
+        return
+      }
+
+      let range = selectedRange.flatMap { $0.isCollapsed ? nil : $0 }
+      guard range != reportedRange else {
+        return
+      }
+
+      reportedRange = range
+      onSelectionChange(range.map(selection(in:)))
     }
   }
 
@@ -104,6 +157,18 @@
 
     func text(in range: TextRange) -> String {
       attributedText(in: range).string
+    }
+
+    /// The selection in `range`, with its bounds in the layout collection's coordinates.
+    func selection(in range: TextRange) -> TextualSelection {
+      let bounds = selectionRects(for: range)
+        .map(\.rect)
+        .reduce(CGRect.null) { $0.union($1) }
+
+      return TextualSelection(
+        text: Formatter(attributedText(in: range)).plainText(),
+        bounds: bounds.isNull ? .zero : bounds
+      )
     }
 
     func position(from position: TextPosition, offset: Int) -> TextPosition? {
