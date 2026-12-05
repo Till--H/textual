@@ -158,7 +158,7 @@
       #expect(reports.values.last == .some(nil))
     }
 
-    private func firstWord(in model: TextSelectionModel) throws -> TextRange {
+    private func firstWord(in model: TextSelectionModel) throws -> Textual.TextRange {
       let start = model.startPosition
       let end = try #require(model.position(from: start, offset: 4))
       return TextRange(start: start, end: end)
