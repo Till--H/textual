@@ -5,6 +5,7 @@
 
   @testable import Textual
 
+  @MainActor
   struct TextSelectionChangeTests {
     @Test
     func reportsSelection() throws {
@@ -126,7 +127,7 @@
     }
 
     @Test
-    func reconciledSelectionIsNotReportedAgain() throws {
+    func reconciledSelectionIsNotReportedAgain() async throws {
       // given
       let model = try TextSelectionModel(fixtureName: "two-paragraphs-bidi")
       let reports = Reports(model)
@@ -135,6 +136,7 @@
 
       // when
       model.setLayoutCollection(relayout)
+      await Task.yield()  // the reconciled selection is set after the update
 
       // then
       #expect(model.selectedRange != nil)
@@ -142,7 +144,7 @@
     }
 
     @Test
-    func selectionLostInRelayoutIsReported() throws {
+    func selectionLostInRelayoutIsReported() async throws {
       // given
       let model = try TextSelectionModel(fixtureName: "two-paragraphs-bidi")
       let reports = Reports(model)
@@ -151,6 +153,7 @@
 
       // when
       model.setLayoutCollection(relayout)
+      await Task.yield()  // the reconciled selection is set after the update
 
       // then
       #expect(model.selectedRange == nil)
@@ -165,6 +168,7 @@
     }
   }
 
+  @MainActor
   private final class Reports {
     var values: [TextualSelection?] = []
 

@@ -15,7 +15,7 @@
   // set `isTrackingSelection` while a gesture is in progress, so a drag reports once, when it ends.
   // Reconciling the selection into a new layout is not a change and is not reported.
 
-  @Observable
+  @MainActor @Observable
   final class TextSelectionModel {
     var selectedRange: TextRange? {
       willSet {
@@ -87,22 +87,23 @@
         return
       }
 
-      // Try to reconcile the selected text range
-      isReconcilingSelection = true
-      self.selectedRange = layoutCollection.reconcileRange(
-        selectedRange,
-        from: oldLayoutCollection
-      )
-      isReconcilingSelection = false
+      // This runs while a view draws, so the observed selection is set after the update.
+      let reconciled = layoutCollection.reconcileRange(selectedRange, from: oldLayoutCollection)
+      Task { @MainActor [weak self] in
+        guard let self, self.selectedRange == selectedRange else { return }
+        self.isReconcilingSelection = true
+        self.selectedRange = reconciled
+        self.isReconcilingSelection = false
 
-      if self.selectedRange == nil {
-        // The selected text is gone
-        if !isTrackingSelection {
-          reportSelectionChange()
+        if reconciled == nil {
+          // The selected text is gone
+          if !self.isTrackingSelection {
+            self.reportSelectionChange()
+          }
+        } else if self.reportedRange == selectedRange {
+          // Same selection in the new layout: keep it reported without reporting it again
+          self.reportedRange = reconciled
         }
-      } else if reportedRange == selectedRange {
-        // Same selection in the new layout: keep it reported without reporting it again
-        reportedRange = self.selectedRange
       }
     }
 
