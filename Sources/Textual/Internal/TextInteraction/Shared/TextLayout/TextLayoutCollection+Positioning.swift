@@ -297,11 +297,24 @@
   }
 
   extension TextLayoutCollection {
+    func contains(_ position: TextPosition) -> Bool {
+      let indexPath = position.indexPath
+      guard layouts.indices.contains(indexPath.layout) else { return false }
+      let lines = layouts[indexPath.layout].lines
+      guard lines.indices.contains(indexPath.line) else { return false }
+      let runs = lines[indexPath.line].runs
+      guard runs.indices.contains(indexPath.run) else { return false }
+      return runs[indexPath.run].slices.indices.contains(indexPath.runSlice)
+    }
+
     fileprivate func reconcilePosition(
       _ position: TextPosition,
       from other: any TextLayoutCollection
     ) -> TextPosition? {
-      self.position(
+      guard other.contains(position) else {
+        return nil
+      }
+      return self.position(
         at: position.indexPath.layout,
         localCharacterIndex: other.localCharacterIndex(at: position)
       )

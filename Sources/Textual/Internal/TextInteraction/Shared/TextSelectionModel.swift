@@ -17,6 +17,10 @@
 
   @MainActor @Observable
   final class TextSelectionModel {
+    /// Incremented when `layoutCollection` changes while a selection remains active, so views
+    /// redraw selection geometry even when the reconciled `IndexPath`s equal the previous ones.
+    private(set) var layoutRevision = 0
+
     var selectedRange: TextRange? {
       willSet {
         selectionWillChange?()
@@ -80,30 +84,36 @@
       let oldLayoutCollection = self.layoutCollection
       self.layoutCollection = layoutCollection
 
-      guard
-        let selectedRange,
-        layoutCollection.needsPositionReconciliation(with: oldLayoutCollection)
-      else {
+      guard let selectedRange else {
         return
       }
 
-      // This runs while a view draws, so the observed selection is set after the update.
-      let reconciled = layoutCollection.reconcileRange(selectedRange, from: oldLayoutCollection)
-      Task { @MainActor [weak self] in
-        guard let self, self.selectedRange == selectedRange else { return }
-        self.isReconcilingSelection = true
-        self.selectedRange = reconciled
-        self.isReconcilingSelection = false
-
-        if reconciled == nil {
-          // The selected text is gone
-          if !self.isTrackingSelection {
-            self.reportSelectionChange()
-          }
-        } else if self.reportedRange == selectedRange {
-          // Same selection in the new layout: keep it reported without reporting it again
-          self.reportedRange = reconciled
+      defer {
+        if self.selectedRange != nil {
+          layoutRevision &+= 1
         }
+      }
+
+      guard layoutCollection.needsPositionReconciliation(with: oldLayoutCollection) else {
+        return
+      }
+
+      // Try to reconcile the selected text range
+      isReconcilingSelection = true
+      self.selectedRange = layoutCollection.reconcileRange(
+        selectedRange,
+        from: oldLayoutCollection
+      )
+      isReconcilingSelection = false
+
+      if self.selectedRange == nil {
+        // The selected text is gone
+        if !isTrackingSelection {
+          reportSelectionChange()
+        }
+      } else if reportedRange == selectedRange {
+        // Same selection in the new layout: keep it reported without reporting it again
+        reportedRange = self.selectedRange
       }
     }
 
@@ -150,6 +160,10 @@
 
     var endPosition: TextPosition {
       layoutCollection.endPosition
+    }
+
+    func contains(_ position: TextPosition) -> Bool {
+      layoutCollection.contains(position)
     }
 
     func attributedText(in range: TextRange) -> NSAttributedString {

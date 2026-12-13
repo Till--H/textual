@@ -83,7 +83,8 @@
     }
 
     override func mouseDragged(with event: NSEvent) {
-      guard let dragStart else {
+      guard let dragStart, model.contains(dragStart) else {
+        self.dragStart = nil
         return
       }
 
@@ -231,6 +232,13 @@
     ) {
       guard let selectedRange = model.selectedRange else {
         return
+      }
+
+      if let selectionAnchor,
+        selectionAnchor != selectedRange.start,
+        selectionAnchor != selectedRange.end
+      {
+        self.selectionAnchor = nil
       }
 
       // set anchor on first move

@@ -24,6 +24,7 @@ struct TextSelectionInteraction: ViewModifier {
 
     @State private var model = TextSelectionModel()
     @State private var selectionReporter = SelectionReporter()
+    @State private var layoutHandoff = LayoutHandoff()
   #endif
 
   func body(content: Content) -> some View {
@@ -31,12 +32,11 @@ struct TextSelectionInteraction: ViewModifier {
       if textSelection.allowsSelection {
         let _ = updateSelectionReporting()
         content
-          // Handed over while the overlay draws, not from `onChange`: SwiftUI drops a change
-          // action's later runs in the same frame, so a text that reparses or moves as it
-          // appears kept an earlier, empty layout, and a click on a link there landed on nothing.
+          // Handed over after the view update, not from `onChange` (SwiftUI drops later runs in
+          // one frame) and not synchronously while drawing (which would replace `layoutCollection`
+          // while `selectedRange` still holds indices into the previous layout).
           .overlayTextLayoutCollection { layoutCollection in
-            let _ = model.setCoordinator(coordinator)
-            let _ = model.setLayoutCollection(layoutCollection)
+            let _ = layoutHandoff.send(layoutCollection, to: model, coordinator: coordinator)
             Color.clear
           }
           .modifier(PlatformTextSelectionInteraction(model: model))
@@ -82,6 +82,37 @@ struct TextSelectionInteraction: ViewModifier {
 #endif
 
 #if TEXTUAL_ENABLE_TEXT_SELECTION
+  /// Coalesces layout collections resolved during a view update and hands the latest one to the
+  /// selection model once the update finishes, where `selectedRange` can reconcile atomically.
+  @MainActor
+  final class LayoutHandoff {
+    private var pending:
+      (layoutCollection: any TextLayoutCollection, coordinator: TextSelectionCoordinator?)?
+
+    func send(
+      _ layoutCollection: any TextLayoutCollection,
+      to model: TextSelectionModel,
+      coordinator: TextSelectionCoordinator?
+    ) {
+      let isScheduled = pending != nil
+      pending = (layoutCollection, coordinator)
+      guard !isScheduled else {
+        return
+      }
+      Task { [weak self, weak model] in
+        guard let self, let pending = self.pending else {
+          return
+        }
+        self.pending = nil
+        guard let model else {
+          return
+        }
+        model.setCoordinator(pending.coordinator)
+        model.setLayoutCollection(pending.layoutCollection)
+      }
+    }
+  }
+
   extension EnvironmentValues {
     @available(tvOS, unavailable)
     @available(watchOS, unavailable)

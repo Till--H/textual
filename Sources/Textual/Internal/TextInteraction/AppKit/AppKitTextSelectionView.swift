@@ -38,6 +38,7 @@
         }
       }
       .onChange(of: textSelectionModel?.selectedRange, initial: true, updateSelectionRects)
+      .onChange(of: textSelectionModel?.layoutRevision, updateSelectionRects)
       .onChange(of: layout, initial: true, updateSelectionRects)
     }
 

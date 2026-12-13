@@ -68,9 +68,13 @@ struct AttachmentView: View {
       guard
         attachment.selectionStyle == .object,
         let textSelectionModel,
-        let selectedRange = textSelectionModel.selectedRange,
-        let layoutIndex = textSelectionModel.layoutIndex(of: layout)
+        let selectedRange = textSelectionModel.selectedRange
       else {
+        return 1
+      }
+
+      _ = textSelectionModel.layoutRevision
+      guard let layoutIndex = textSelectionModel.layoutIndex(of: layout) else {
         return 1
       }
 
